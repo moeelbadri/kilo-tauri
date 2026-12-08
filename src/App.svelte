@@ -41,6 +41,7 @@
       console.error('Failed to load workspaces:', err);
     }
   }
+
   async function closeWorkspace(id: string, path: string) {
     if (!confirm(`Close workspace "${path}"?`)) {
       return;
@@ -54,6 +55,18 @@
       error = `Failed to close workspace: ${err}`;
       console.error(err);
     }
+  }
+
+  function handleCloseWorkspace(workspace: any) {
+    return () => closeWorkspace(workspace.id as string, workspace.path);
+  }
+
+  function formatStatus(status: any): string {
+    if (typeof status === 'string') return status;
+    if (typeof status === 'object' && status !== null) {
+      return Object.keys(status)[0] || 'Unknown';
+    }
+    return 'Unknown';
   }
 
   onMount(() => {
@@ -93,7 +106,7 @@
                   </div>
                   <button 
                     class="btn-close" 
-                    onclick={() => closeWorkspace(workspace.id.0 || workspace.id, workspace.path)}
+                    onclick={handleCloseWorkspace(workspace)}
                     title="Close workspace"
                   >
                     ✕
