@@ -1,38 +1,148 @@
-# Kilo Desktop
+<div align="center">
 
-A powerful desktop UI for Kilo AI coding assistant built with Tauri, Svelte 5, and Rust.
+# 🚀 Kilo Desktop
 
-## Features
+**A powerful desktop UI for the Kilo AI coding assistant**
 
-- 🖥️ **Local Mode**: Manage local `kilo serve` instances
-- 🌐 **Remote Mode**: Connect to remote servers via SSH
-- 🔐 **Secure Credentials**: OS keyring integration for safe storage
-- 🎨 **Modern UI**: Built with Svelte 5 and contemporary design system
-- ⚡ **High Performance**: Native Rust backend with Tauri
+Built with Tauri, Svelte 5, and Rust
 
-## Downloads
+[![Release](https://img.shields.io/github/v/release/moeelbadri/kilo-tauri?style=flat-square)](https://github.com/moeelbadri/kilo-tauri/releases)
+[![Tests](https://img.shields.io/github/actions/workflow/status/moeelbadri/kilo-tauri/test.yml?label=tests&style=flat-square)](https://github.com/moeelbadri/kilo-tauri/actions)
+[![License](https://img.shields.io/github/license/moeelbadri/kilo-tauri?style=flat-square)](./LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue?style=flat-square)]()
 
-Get the latest release from the [Releases page](../../releases).
+[Download](https://github.com/moeelbadri/kilo-tauri/releases/latest) •
+[Documentation](./docs/README.md) •
+[Quick Start](./docs/quickstart.md) •
+[Report Issue](https://github.com/moeelbadri/kilo-tauri/issues)
 
-### Windows
-- **NSIS Installer** (Recommended): `Kilo-Tauri_x.x.x_x64-setup.exe`
-- **MSI Installer**: `Kilo-Tauri_x.x.x_x64_en-US.msi`
-- **Portable**: `kilo-tauri.exe`
+![Kilo Desktop Screenshot](./docs/images/screenshot.png)
 
-### macOS
-- **DMG Installer**: `Kilo-Tauri_x.x.x_aarch64.dmg` (Apple Silicon)
-- **DMG Installer**: `Kilo-Tauri_x.x.x_x64.dmg` (Intel)
+</div>
 
-### Linux
-- **AppImage**: `kilo-tauri_x.x.x_amd64.AppImage`
-- **Debian Package**: `kilo-tauri_x.x.x_amd64.deb`
+---
 
-## Development
+## ✨ Features
+
+<table>
+  <tr>
+    <td width="33%" align="center">
+      <h3>🖥️ Local Mode</h3>
+      Manage local <code>kilo serve</code> instances with automatic port detection and process management
+    </td>
+    <td width="33%" align="center">
+      <h3>🌐 Remote Servers</h3>
+      Connect to remote development servers via SSH with secure authentication
+    </td>
+    <td width="33%" align="center">
+      <h3>🔐 Secure Storage</h3>
+      OS keyring integration keeps your credentials safe with native encryption
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <h3>🎨 Modern UI</h3>
+      Clean, intuitive interface built with Svelte 5 and contemporary design principles
+    </td>
+    <td align="center">
+      <h3>⚡ High Performance</h3>
+      Native Rust backend with Tauri provides lightning-fast performance
+    </td>
+    <td align="center">
+      <h3>✅ Fully Tested</h3>
+      Comprehensive test suite with 10+ unit tests and E2E coverage
+    </td>
+  </tr>
+</table>
+
+## 🚀 Quick Start
+
+### Installation
+
+**Download the latest version for your platform:**
+
+<table>
+  <tr>
+    <th>Platform</th>
+    <th>Download</th>
+    <th>Format</th>
+  </tr>
+  <tr>
+    <td>🪟 Windows</td>
+    <td><a href="https://github.com/moeelbadri/kilo-tauri/releases/latest">NSIS Installer</a></td>
+    <td><code>.exe</code></td>
+  </tr>
+  <tr>
+    <td>🍎 macOS (Apple Silicon)</td>
+    <td><a href="https://github.com/moeelbadri/kilo-tauri/releases/latest">DMG</a></td>
+    <td><code>_aarch64.dmg</code></td>
+  </tr>
+  <tr>
+    <td>🍎 macOS (Intel)</td>
+    <td><a href="https://github.com/moeelbadri/kilo-tauri/releases/latest">DMG</a></td>
+    <td><code>_x64.dmg</code></td>
+  </tr>
+  <tr>
+    <td>🐧 Linux</td>
+    <td><a href="https://github.com/moeelbadri/kilo-tauri/releases/latest">AppImage / DEB</a></td>
+    <td><code>.AppImage</code> / <code>.deb</code></td>
+  </tr>
+</table>
+
+**[📖 Full Installation Guide →](./docs/installation.md)**
+
+### Usage
+
+1. **Install Kilo CLI** (if not already installed)
+   ```bash
+   npm install -g @kilocode/kilo
+   ```
+
+2. **Launch Kilo Desktop** from your applications
+
+3. **Open a workspace** by clicking "+ Open Local Workspace"
+
+4. **Start coding** with AI assistance!
+
+**[📚 Quick Start Guide →](./docs/quickstart.md)**
+
+## 📸 Screenshots
+
+<div align="center">
+  <img src="./docs/images/workspace-view.png" alt="Workspace View" width="45%">
+  <img src="./docs/images/provider-config.png" alt="Provider Config" width="45%">
+</div>
+
+## 📚 Documentation
+
+Comprehensive documentation is available in the [`docs/`](./docs) directory:
+
+- **Getting Started**
+  - [Installation Guide](./docs/installation.md)
+  - [Quick Start](./docs/quickstart.md)
+  - [Configuration](./docs/configuration.md)
+
+- **Features**
+  - [Local Workspaces](./docs/local-workspaces.md)
+  - [Remote Servers](./docs/remote-servers.md)
+  - [Provider Management](./docs/provider-management.md)
+
+- **Development**
+  - [Building from Source](./docs/building.md)
+  - [Testing](./TESTING.md)
+  - [Architecture](./docs/architecture.md)
+  - [Contributing](./CONTRIBUTING.md)
+
+- **Support**
+  - [Troubleshooting](./docs/troubleshooting.md)
+  - [FAQ](./docs/faq.md)
+
+## 🛠️ Development
 
 ### Prerequisites
 
 - [Rust](https://rustup.rs/) 1.70+
-- [Bun](https://bun.sh/) or Node.js 20+
+- [Node.js](https://nodejs.org/) 20+ or [Bun](https://bun.sh/)
 - Platform-specific requirements:
   - **Windows**: Visual Studio 2022 with C++ tools
   - **macOS**: Xcode Command Line Tools
@@ -42,37 +152,23 @@ Get the latest release from the [Releases page](../../releases).
 
 ```bash
 # Clone the repository
-git clone https://github.com/YOUR_USERNAME/kilo-tauri.git
+git clone https://github.com/moeelbadri/kilo-tauri.git
 cd kilo-tauri
 
 # Install dependencies
-bun install
+npm install --legacy-peer-deps
 
 # Start development server
-bun run tauri:dev
-```
-
-### Building
-
-```bash
-# Build for production
-bun run tauri:build
-
-# Output will be in:
-# - Windows: src-tauri/target/x86_64-pc-windows-msvc/release/
-# - macOS: src-tauri/target/release/
-# - Linux: src-tauri/target/release/
+npm run tauri:dev
 ```
 
 ### Testing
 
-This project has comprehensive E2E and unit tests. **No code should be released without all tests passing.**
-
 ```bash
-# Run all tests (Rust + E2E)
+# Run all tests
 npm test
 
-# Run only Rust unit tests
+# Run only Rust tests
 npm run test:rust
 
 # Run only E2E tests
@@ -82,60 +178,115 @@ npm run test:e2e
 npm run test:e2e:ui
 ```
 
-For detailed testing information, see [TESTING.md](./TESTING.md).
+**[📖 Full Testing Guide →](./TESTING.md)**
 
-### Pre-Release Validation
+### Building
 
-Before creating any release, run the pre-release validation script:
+```bash
+# Build for production
+npm run tauri:build
 
-```powershell
-.\pre-release.ps1
+# Outputs:
+# Windows: src-tauri/target/release/bundle/
+# macOS: src-tauri/target/release/bundle/
+# Linux: src-tauri/target/release/bundle/
 ```
 
-This ensures all tests pass and the application is ready for release.
-
-## Architecture
+## 🏗️ Architecture
 
 ```
 kilo-tauri/
 ├── src/                    # Svelte 5 frontend
-│   ├── App.svelte         # Main component
-│   ├── main.ts            # Entry point
-│   └── style.css          # Design system
+│   ├── App.svelte         # Main application component
+│   ├── main.ts            # Application entry point
+│   └── style.css          # Global styles
+│
 ├── src-tauri/             # Rust backend
 │   ├── src/
-│   │   ├── lib.rs         # Main application setup
-│   │   ├── types.rs       # Core type definitions
+│   │   ├── lib.rs         # Main library and app setup
+│   │   ├── main.rs        # Binary entry point
+│   │   ├── types.rs       # Type definitions
 │   │   ├── local.rs       # Local workspace manager
 │   │   ├── remote.rs      # Remote server manager
-│   │   ├── providers.rs   # AI provider config
+│   │   ├── providers.rs   # AI provider configuration
 │   │   ├── ipc.rs         # Tauri IPC commands
 │   │   └── error.rs       # Error handling
-│   └── Cargo.toml         # Rust dependencies
-└── .github/
-    └── workflows/
-        └── release.yml    # Automated releases
+│   ├── Cargo.toml         # Rust dependencies
+│   └── tauri.conf.json    # Tauri configuration
+│
+├── e2e/                   # E2E tests
+│   ├── fixtures.ts        # Test fixtures
+│   ├── ui.test.ts         # UI tests
+│   └── workspaces.test.ts # Workspace tests
+│
+├── docs/                  # Documentation
+└── .github/workflows/     # CI/CD pipelines
 ```
 
-## Creating a Release
+## 🤝 Contributing
 
-⚠️ **IMPORTANT**: All tests must pass before creating a release.
+Contributions are welcome! Here's how you can help:
 
-1. Run pre-release validation: `.\pre-release.ps1`
-2. Ensure all tests pass ✅
-3. Update version in `src-tauri/Cargo.toml` and `package.json`
-4. Commit changes: `git commit -am "Release v1.0.0"`
-5. Create and push a tag: `git tag v1.0.0 && git push origin v1.0.0`
-6. GitHub Actions will automatically:
-   - Run all tests again
-   - Build for all platforms
-   - Create a release with artifacts
-   - **Release only proceeds if tests pass**
+1. **Report Bugs** - [Open an issue](https://github.com/moeelbadri/kilo-tauri/issues/new?template=bug_report.md)
+2. **Suggest Features** - [Request a feature](https://github.com/moeelbadri/kilo-tauri/issues/new?template=feature_request.md)
+3. **Submit PRs** - [Contributing Guide](./CONTRIBUTING.md)
+4. **Improve Docs** - Documentation PRs are always appreciated!
 
-## License
+### Development Workflow
 
-MIT
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Make your changes
+4. Run tests (`npm test`)
+5. Commit your changes (`git commit -m 'Add amazing feature'`)
+6. Push to the branch (`git push origin feature/amazing-feature`)
+7. Open a Pull Request
 
-## Contributing
+**[📖 Full Contributing Guide →](./CONTRIBUTING.md)**
 
-Contributions are welcome! Please open an issue or PR.
+## 📋 Roadmap
+
+- [x] Local workspace management
+- [x] Secure credential storage
+- [x] Modern UI with Svelte 5
+- [x] Comprehensive test coverage
+- [x] Cross-platform support
+- [ ] Remote server connections (In Progress)
+- [ ] Multiple AI provider support
+- [ ] Workspace templates
+- [ ] Plugin system
+- [ ] Real-time collaboration
+- [ ] Dark/Light theme toggle
+
+[View full roadmap →](https://github.com/moeelbadri/kilo-tauri/issues?q=is%3Aopen+is%3Aissue+label%3Aroadmap)
+
+## 🐛 Known Issues
+
+See [Issues](https://github.com/moeelbadri/kilo-tauri/issues) for a list of known issues and feature requests.
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](./LICENSE) file for details.
+
+## 🙏 Acknowledgments
+
+- Built with [Tauri](https://tauri.app/)
+- UI powered by [Svelte 5](https://svelte.dev/)
+- Inspired by the [Kilo](https://github.com/kilocode) project
+- Thanks to all [contributors](https://github.com/moeelbadri/kilo-tauri/graphs/contributors)
+
+## 📊 Project Stats
+
+![GitHub stars](https://img.shields.io/github/stars/moeelbadri/kilo-tauri?style=social)
+![GitHub forks](https://img.shields.io/github/forks/moeelbadri/kilo-tauri?style=social)
+![GitHub watchers](https://img.shields.io/github/watchers/moeelbadri/kilo-tauri?style=social)
+
+---
+
+<div align="center">
+
+**[Website](#) • [Documentation](./docs/README.md) • [Community](#) • [Twitter](#)**
+
+Made with ❤️ by [moeelbadri](https://github.com/moeelbadri)
+
+</div>

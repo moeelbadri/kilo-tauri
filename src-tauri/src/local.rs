@@ -3,7 +3,7 @@ use crate::types::{LocalWorkspaceConfig, WorkspaceId, WorkspaceStatus};
 use rand::rngs::OsRng;
 use rand::Rng;
 use std::collections::HashMap;
-use std::process::{Child, Command, Stdio};
+use std::process::Stdio;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -46,15 +46,32 @@ impl LocalWorkspaceManager {
         // Generate random password for Basic Auth
         let password = generate_password();
         
+        // Find kilo executable
+        let kilo_executable = find_kilo_executable()
+            .ok_or_else(|| KiloError::ProcessSpawnError(
+                "kilo executable not found. Install kilo globally: npm install -g @kilocode/kilo".to_string()
+            ))?;
+
         // Spawn kilo serve with random port
-        let mut child = TokioCommand::new("kilo")
-            .args(&["serve", "--port", "0"])
-            .current_dir(&path)
-            .env("KILO_SERVER_PASSWORD", &password)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?;
+        let mut child = if kilo_executable.to_string_lossy() == "npx" {
+            TokioCommand::new("npx")
+                .args(&["@kilocode/kilo", "serve", "--port", "0"])
+                .current_dir(&path)
+                .env("KILO_SERVER_PASSWORD", &password)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?
+        } else {
+            TokioCommand::new(&kilo_executable)
+                .args(&["serve", "--port", "0"])
+                .current_dir(&path)
+                .env("KILO_SERVER_PASSWORD", &password)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?
+        };
 
         // Parse stdout to extract the assigned port
         let stdout = child.stdout.take().ok_or_else(|| {
@@ -205,8 +222,14 @@ fn generate_password() -> String {
 
 /// Find kilo executable in common locations
 fn find_kilo_executable() -> Option<PathBuf> {
+    // Determine the correct which command for the platform
+    #[cfg(windows)]
+    let which_cmd = "where";
+    #[cfg(not(windows))]
+    let which_cmd = "which";
+
     // 1. Check PATH first
-    if let Ok(output) = std::process::Command::new("where")
+    if let Ok(output) = std::process::Command::new(which_cmd)
         .arg("kilo")
         .output()
     {
@@ -248,7 +271,7 @@ fn find_kilo_executable() -> Option<PathBuf> {
     }
 
     // 3. Try npx as fallback
-    if let Ok(output) = std::process::Command::new("where")
+    if let Ok(output) = std::process::Command::new(which_cmd)
         .arg("npx")
         .output()
     {
