@@ -7,6 +7,20 @@ use tokio::sync::RwLock;
 use tracing::{debug, error, info};
 use zeroize::Zeroize;
 
+#[cfg(test)]
+use std::collections::HashMap;
+#[cfg(test)]
+use std::sync::Mutex;
+
+/// Mock keyring for tests - stores keys in memory instead of OS keyring
+#[cfg(test)]
+static MOCK_KEYRING: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+#[cfg(test)]
+fn get_mock_keyring() -> &'static Mutex<Option<HashMap<String, String>>> {
+    &MOCK_KEYRING
+}
+
 /// Manages AI provider configurations
 pub struct ProviderManager {
     providers: Arc<RwLock<Vec<ProviderConfig>>>,
@@ -90,7 +104,8 @@ impl ProviderManager {
         Ok(())
     }
 
-    /// Store API key in OS keyring
+    /// Store API key in OS keyring (or mock keyring in tests)
+    #[cfg(not(test))]
     fn store_api_key(&self, provider_id: &str, api_key: &str) -> Result<()> {
         let entry = Entry::new("kilo-tauri", provider_id)
             .map_err(|e| KiloError::KeyringError(e.to_string()))?;
@@ -103,7 +118,21 @@ impl ProviderManager {
         Ok(())
     }
 
-    /// Load API key from OS keyring
+    /// Store API key in mock keyring for tests
+    #[cfg(test)]
+    fn store_api_key(&self, provider_id: &str, api_key: &str) -> Result<()> {
+        let mock = get_mock_keyring();
+        let mut guard = mock.lock().unwrap();
+        if guard.is_none() {
+            *guard = Some(HashMap::new());
+        }
+        guard.as_mut().unwrap().insert(provider_id.to_string(), api_key.to_string());
+        debug!("Stored API key in mock keyring for provider: {}", provider_id);
+        Ok(())
+    }
+
+    /// Load API key from OS keyring (or mock keyring in tests)
+    #[cfg(not(test))]
     fn load_api_key(&self, provider_id: &str) -> Result<String> {
         let entry = Entry::new("kilo-tauri", provider_id)
             .map_err(|e| KiloError::KeyringError(e.to_string()))?;
@@ -113,7 +142,20 @@ impl ProviderManager {
             .map_err(|e| KiloError::KeyringError(e.to_string()))
     }
 
-    /// Delete API key from OS keyring
+    /// Load API key from mock keyring for tests
+    #[cfg(test)]
+    fn load_api_key(&self, provider_id: &str) -> Result<String> {
+        let mock = get_mock_keyring();
+        let guard = mock.lock().unwrap();
+        guard
+            .as_ref()
+            .and_then(|m| m.get(provider_id))
+            .cloned()
+            .ok_or_else(|| KiloError::KeyringError("Key not found in mock keyring".to_string()))
+    }
+
+    /// Delete API key from OS keyring (or mock keyring in tests)
+    #[cfg(not(test))]
     fn delete_api_key(&self, provider_id: &str) -> Result<()> {
         let entry = Entry::new("kilo-tauri", provider_id)
             .map_err(|e| KiloError::KeyringError(e.to_string()))?;
@@ -122,6 +164,18 @@ impl ProviderManager {
             .delete_credential()
             .map_err(|e| KiloError::KeyringError(e.to_string()))?;
 
+        Ok(())
+    }
+
+    /// Delete API key from mock keyring for tests
+    #[cfg(test)]
+    fn delete_api_key(&self, provider_id: &str) -> Result<()> {
+        let mock = get_mock_keyring();
+        let mut guard = mock.lock().unwrap();
+        if let Some(ref mut map) = *guard {
+            map.remove(provider_id);
+        }
+        debug!("Deleted API key from mock keyring for provider: {}", provider_id);
         Ok(())
     }
 
@@ -207,6 +261,13 @@ fn get_local_kilo_auth_path() -> Result<std::path::PathBuf> {
 mod tests {
     use super::*;
 
+    // Helper to clear mock keyring between tests
+    fn clear_mock_keyring() {
+        let mock = get_mock_keyring();
+        let mut guard = mock.lock().unwrap();
+        *guard = Some(HashMap::new());
+    }
+
     #[tokio::test]
     async fn test_provider_manager_creation() {
         let manager = ProviderManager::new();
@@ -216,6 +277,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_save_and_retrieve_provider() {
+        clear_mock_keyring();
         let manager = ProviderManager::new();
         
         let config = ProviderConfig {
@@ -238,10 +300,17 @@ mod tests {
         
         // API key should not be stored in memory
         assert!(providers[0].api_key.is_none(), "API key should not be in memory");
+        
+        // But we should be able to retrieve it from mock keyring
+        let retrieved = manager.get_provider("test-provider").await;
+        assert!(retrieved.is_ok(), "Should retrieve provider successfully");
+        let retrieved_config = retrieved.unwrap();
+        assert_eq!(retrieved_config.api_key, Some("test-key-123".to_string()), "API key should be retrieved from mock keyring");
     }
 
     #[tokio::test]
     async fn test_delete_provider() {
+        clear_mock_keyring();
         let manager = ProviderManager::new();
         
         let config = ProviderConfig {
@@ -258,10 +327,15 @@ mod tests {
         
         manager.delete_provider("test-delete").await.unwrap();
         assert_eq!(manager.list_providers().await.len(), 0, "Provider should be deleted");
+        
+        // Verify key is deleted from mock keyring
+        let key_result = manager.load_api_key("test-delete");
+        assert!(key_result.is_err(), "API key should be deleted from mock keyring");
     }
 
     #[tokio::test]
     async fn test_update_existing_provider() {
+        clear_mock_keyring();
         let manager = ProviderManager::new();
         
         let config1 = ProviderConfig {
@@ -291,6 +365,10 @@ mod tests {
         assert_eq!(providers.len(), 1, "Should still have only one provider");
         assert_eq!(providers[0].name, "Updated Name", "Name should be updated");
         assert_eq!(providers[0].base_url, Some("https://new.url".to_string()));
+        
+        // Verify updated key is in mock keyring
+        let retrieved = manager.get_provider("update-test").await.unwrap();
+        assert_eq!(retrieved.api_key, Some("key2".to_string()), "API key should be updated in mock keyring");
     }
 
     #[test]

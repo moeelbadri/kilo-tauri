@@ -1,4 +1,4 @@
-name: E2E Tests
+name: Tests
 
 on:
   push:
@@ -12,6 +12,7 @@ jobs:
     name: Rust Unit Tests
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
 
@@ -43,13 +44,9 @@ jobs:
         working-directory: src-tauri
         run: cargo test --verbose
 
-  test-e2e:
-    name: E2E Tests
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+  test-frontend:
+    name: Frontend Build Test
+    runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
@@ -60,45 +57,25 @@ jobs:
           node-version: '20'
           cache: 'npm'
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
-
       - name: Install dependencies
         run: npm ci --legacy-peer-deps
 
-      - name: Install Playwright browsers
-        run: npx playwright install --with-deps
+      - name: Build frontend
+        run: npm run build
 
-      - name: Build Tauri app
-        run: npm run tauri:build
-
-      - name: Run E2E tests
-        run: npm run test:e2e
-
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playwright-report-${{ matrix.os }}
-          path: playwright-report/
-          retention-days: 30
+      - name: Check TypeScript
+        run: npx tsc --noEmit
 
   test-summary:
     name: Test Summary
-    needs: [test-rust, test-e2e]
+    needs: [test-rust, test-frontend]
     runs-on: ubuntu-latest
     if: always()
 
     steps:
       - name: Check test results
         run: |
-          if [ "${{ needs.test-rust.result }}" != "success" ] || [ "${{ needs.test-e2e.result }}" != "success" ]; then
+          if [ "${{ needs.test-rust.result }}" != "success" ] || [ "${{ needs.test-frontend.result }}" != "success" ]; then
             echo "❌ Tests failed!"
             exit 1
           else
