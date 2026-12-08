@@ -27,6 +27,7 @@ impl AppState {
     }
 }
 
+#[allow(dead_code)]
 /// Helper function to format WorkspaceStatus for the frontend
 fn format_workspace_status(status: &WorkspaceStatus) -> String {
     match status {

@@ -1,2 +1,13 @@
 [build]
 target = "x86_64-pc-windows-msvc"
+
+[profile.release]
+lto = "thin"
+opt-level = 3
+codegen-units = 16
+strip = true
+
+[profile.dev]
+opt-level = 1
+debug = false
+incremental = true

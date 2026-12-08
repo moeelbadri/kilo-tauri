@@ -1,5 +1,6 @@
 use crate::error::{KiloError, Result};
 use crate::types::ProviderConfig;
+#[cfg(not(test))]
 use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

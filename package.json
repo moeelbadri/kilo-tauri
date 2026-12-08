@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
+    "tauri:build": "tauri build && node script/copy-exe.mjs",
     "launch": "pwsh -File launch.ps1",
     "open:release": "pwsh -File open-release.ps1",
     "test": "npm run test:rust && npm run test:e2e",

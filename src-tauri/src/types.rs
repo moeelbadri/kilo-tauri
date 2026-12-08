@@ -82,6 +82,7 @@ pub enum SshAuthMethod {
 }
 
 /// Remote server status
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum RemoteServerStatus {
     Disconnected,

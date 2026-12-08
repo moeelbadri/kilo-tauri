@@ -1,11 +1,19 @@
 import { test, expect } from '@playwright/test';
+import { setupTauriMocks } from '../setup';
 
 /**
  * Main application test suite
  * Tests core functionality of the Kilo Desktop application
+ * 
+ * Note: These tests run in a browser environment with mocked Tauri APIs.
+ * Tests that verify UI rendering and structure work correctly, but actual
+ * Tauri backend functionality (file dialogs, workspace management) is mocked.
  */
 test.describe('Main Application', () => {
   test.beforeEach(async ({ page }) => {
+    // Set up Tauri API mocks before each test
+    await page.addInitScript(setupTauriMocks);
+    
     // Navigate to the application
     await page.goto('/');
     
@@ -41,21 +49,26 @@ test.describe('Main Application', () => {
   });
 
   test('Test 3: Opening a non-existent workspace shows proper error', async ({ page }) => {
-    // This test verifies error handling, but file dialog interaction
-    // requires mocking or manual intervention in Tauri apps
-    // We'll test that the error state renders correctly if triggered
+    // This test verifies error handling structure
+    // Note: Tauri file dialog is mocked and returns null (cancelled)
     
     // Check that error container is not visible initially
     const errorDiv = page.locator('.error');
     await expect(errorDiv).not.toBeVisible();
     
-    // Note: Actual file picker testing would require Tauri-specific mocking
-    // or E2E testing with the native dialog, which is beyond Playwright's scope
-    // In a real scenario, you would mock the Tauri invoke calls
+    // Click the open button (mocked dialog will return null)
+    const openButton = page.locator('button', { hasText: 'Open Local Workspace' });
+    await openButton.click();
+    
+    // Wait a moment for any state changes
+    await page.waitForTimeout(500);
+    
+    // Error should still not be visible (user cancelled)
+    await expect(errorDiv).not.toBeVisible();
   });
 
   test('Test 4: Closing a workspace works correctly', async ({ page }) => {
-    // Check initial state - no workspaces
+    // Check initial state - no workspaces (mocked backend returns empty array)
     const emptyMessage = page.locator('.empty');
     
     // If there are no workspaces, verify empty state
@@ -73,8 +86,7 @@ test.describe('Main Application', () => {
       await expect(firstCloseButton).toBeVisible();
       await expect(firstCloseButton).toBeEnabled();
       
-      // Note: Clicking would trigger a confirm dialog
-      // which requires dialog handling
+      // Handle confirm dialog
       page.on('dialog', async (dialog) => {
         expect(dialog.type()).toBe('confirm');
         await dialog.dismiss();
@@ -93,8 +105,7 @@ test.describe('Main Application', () => {
     expect(buttonText).toContain('Open Local Workspace');
     
     // Verify button can transition to loading state
-    // (This would be triggered by clicking, but file dialog blocks)
-    // We verify the conditional rendering structure exists
+    // (This would be triggered by clicking, but mocked dialog returns immediately)
     await expect(openButton).toBeVisible();
   });
 
@@ -102,7 +113,7 @@ test.describe('Main Application', () => {
     // Check that workspace list container exists
     const workspaceList = page.locator('.workspace-list');
     
-    // List might be empty or populated
+    // List should be empty with mocked backend
     // Check that the container structure is present in the DOM
     const cardElement = page.locator('.card');
     await expect(cardElement).toBeVisible();

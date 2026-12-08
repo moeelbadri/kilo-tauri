@@ -7,8 +7,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './tests',
   
-  // Output directory for test results
-  outputDir: './test-results',
+  // Output directory for test results (separate from HTML report)
+  outputDir: './test-results/artifacts',
   
   // Timeout per test
   timeout: 30 * 1000,

@@ -42,6 +42,7 @@ pub struct JsonRpcResponse {
 }
 
 /// JSON-RPC notification (server to client)
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JsonRpcNotification {
     pub jsonrpc: String,
@@ -58,6 +59,7 @@ pub struct RemoteWorkspaceInfo {
 }
 
 /// HTTP response from forwarded request
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HttpResponse {
     pub status: u16,
@@ -71,6 +73,7 @@ pub struct RemoteConnectionManager {
 }
 
 struct RemoteConnection {
+    #[allow(dead_code)]
     config: RemoteServerConfig,
     client: Arc<Mutex<JsonRpcClient>>,
 }
@@ -299,6 +302,7 @@ impl RemoteConnectionManager {
     }
 
     /// Forward an HTTP request to a remote workspace
+    #[allow(dead_code)]
     pub async fn forward_request(
         &self,
         server_id: &str,
@@ -346,6 +350,7 @@ impl RemoteConnectionManager {
     }
 
     /// Subscribe to events from a remote workspace
+    #[allow(dead_code)]
     pub async fn subscribe_events(
         &self,
         server_id: &str,
@@ -376,6 +381,7 @@ impl RemoteConnectionManager {
     }
 
     /// Unsubscribe from events
+    #[allow(dead_code)]
     pub async fn unsubscribe_events(
         &self,
         server_id: &str,

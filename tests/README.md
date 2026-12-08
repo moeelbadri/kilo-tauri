@@ -2,7 +2,7 @@
 
 ## Overview
 
-Comprehensive E2E test suite for the Kilo Tauri desktop application using Playwright.
+Comprehensive E2E test suite for the Kilo Tauri desktop application using Playwright with mocked Tauri APIs for browser-based testing.
 
 ## Test Files
 
@@ -33,6 +33,55 @@ Tests UI layout and styling:
 - Content layout structure
 - Hover effects
 - Responsive layout
+
+## Tauri API Mocking
+
+### setup.ts
+
+The test suite includes a `tests/setup.ts` file that mocks Tauri APIs to prevent runtime errors when running tests in a browser environment (Playwright's Chromium).
+
+**Mocked APIs:**
+- `window.__TAURI_INTERNALS__.invoke` - Mocks Tauri backend commands
+  - `get_workspaces` → Returns empty array `[]`
+  - `open_workspace` → Returns mock workspace object
+  - `close_workspace` → Returns `true`
+- `window.__TAURI_INTERNALS__.dialog` - Mocks file/folder picker dialogs
+  - `open()` → Returns `null` (user cancelled)
+  - `save()` → Returns `null`
+  - `message()`, `ask()`, `confirm()` → Return `false`
+
+**Usage:**
+Each test spec file imports `setupTauriMocks` and calls it in `test.beforeEach()`:
+
+```typescript
+import { setupTauriMocks } from '../setup';
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(setupTauriMocks);
+  await page.goto('/');
+});
+```
+
+### Why Mocking is Needed
+
+1. **Import Errors**: The Svelte app imports Tauri APIs that are only available in the Tauri runtime
+2. **Runtime Errors**: Without mocking, calls to `invoke()` or `open()` throw errors in browser tests
+3. **UI Testing**: Mocking allows UI tests to run without actual Tauri backend interaction
+4. **CI/CD**: Browser-based tests can run in standard CI environments without Tauri
+
+### Limitations
+
+**What Works:**
+- UI rendering and structure tests
+- Styling and layout verification
+- Component visibility and state tests
+- DOM manipulation verification
+
+**What Doesn't Work (mocked):**
+- Actual file picker dialogs (returns null)
+- Real workspace operations (returns empty/mock data)
+- Backend invoke calls (returns mock responses)
+- Native OS integrations
 
 ## Configuration
 
@@ -84,19 +133,24 @@ npx playwright test --project=chromium-headed
 
 ## Development Notes
 
-### Tauri-Specific Considerations
+### Test Strategy
 
-1. **File Dialogs**: Native file picker dialogs cannot be automated directly by Playwright. Tests verify UI structure but skip actual file selection. For full E2E testing, consider:
-   - Mocking Tauri `invoke` calls
-   - Using Tauri's test utilities
-   - Manual testing workflows
+The test suite uses a **UI-focused testing strategy** with mocked Tauri APIs:
 
-2. **Confirm Dialogs**: The app uses native `confirm()` dialogs for workspace closing. Tests handle these with Playwright's dialog API.
+1. **UI Structure**: Verify DOM elements, classes, and hierarchy
+2. **Visual States**: Test loading states, empty states, error states
+3. **User Interactions**: Test button clicks, dialog handling (mocked responses)
+4. **Styling**: Verify CSS properties, theme colors, layout
+5. **Responsiveness**: Test viewport sizing and element positioning
 
-3. **Backend Mocking**: For complete test coverage, mock Tauri backend commands:
-   - `open_local_workspace`
-   - `list_workspaces`
-   - `close_workspace`
+### Adding New Tests
+
+When adding new tests:
+
+1. Import `setupTauriMocks` from `../setup`
+2. Call `await page.addInitScript(setupTauriMocks)` in `beforeEach`
+3. Focus on UI/UX verification rather than backend functionality
+4. Add comments explaining what's mocked vs. what's tested
 
 ### Test Environment
 
@@ -120,6 +174,14 @@ Traces are automatically generated on first retry. View with:
 npx playwright show-trace test-results/.../trace.zip
 ```
 
+### Check mock console logs
+Mocked Tauri API calls log to the browser console:
+```
+[Mock] Tauri APIs mocked successfully
+[Mock] Tauri invoke called: get_workspaces
+[Mock] Tauri dialog.open called
+```
+
 ## CI Integration
 
 Tests are configured for CI environments:
@@ -127,16 +189,17 @@ Tests are configured for CI environments:
 - 2 retries on failure
 - Single worker (sequential execution)
 - Automatic screenshots and videos on failure
+- No actual Tauri backend required (mocked)
 
 ## Future Enhancements
 
-1. Add Tauri invoke mocking for complete E2E coverage
+1. ✅ **Tauri API mocking** - Implemented for browser-based testing
 2. Add visual regression testing
 3. Add accessibility (a11y) tests
 4. Add performance benchmarks
-5. Add cross-platform testing (Windows, macOS, Linux)
-6. Add mobile viewport tests
-7. Integrate with Tauri's native testing utilities
+5. Add actual Tauri E2E tests (using Tauri's test utilities)
+6. Add integration tests with real backend
+7. Add mobile viewport tests
 
 ## Troubleshooting
 
@@ -150,7 +213,13 @@ Tests are configured for CI environments:
 - Add explicit waits for dynamic content
 - Verify network conditions are stable
 
-### File dialog tests skipped
-- This is expected behavior
-- Native dialogs require platform-specific automation
-- Consider mocking for full coverage
+### Import errors for Tauri APIs
+- Verify `setupTauriMocks` is called in `beforeEach`
+- Check that `page.addInitScript()` runs before `page.goto()`
+- Review browser console for mock initialization logs
+
+### Mock not working
+- Ensure setup.ts is imported correctly
+- Verify the mock is called before navigation
+- Check browser console for "[Mock]" logs
+- Try running in headed mode to see console output

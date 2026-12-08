@@ -3,6 +3,8 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum KiloError {
+    #[error("kilo executable not found on this system. Install the Kilo CLI first: 'npm install -g @kilocode/kilo', then restart the app. Searched PATH, npm global directories, and npx fallback.")]
+    KiloExecutableNotFound,
     #[error("Failed to spawn kilo serve process: {0}")]
     ProcessSpawnError(String),
 
@@ -80,6 +82,7 @@ pub struct JsonRpcErrorObject {
 }
 
 impl JsonRpcErrorObject {
+    #[allow(dead_code)]
     pub fn new(code: i32, message: String) -> Self {
         Self {
             code,
@@ -88,6 +91,7 @@ impl JsonRpcErrorObject {
         }
     }
 
+    #[allow(dead_code)]
     pub fn with_data(code: i32, message: String, data: serde_json::Value) -> Self {
         Self {
             code,

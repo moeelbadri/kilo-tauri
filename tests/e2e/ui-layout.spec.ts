@@ -1,11 +1,18 @@
 import { test, expect } from '@playwright/test';
+import { setupTauriMocks } from '../setup';
 
 /**
  * UI Layout and styling test suite
  * Tests visual components, theme, and layout structure
+ * 
+ * Note: These tests run in a browser environment with mocked Tauri APIs.
+ * UI rendering and styling tests work correctly without actual Tauri backend.
  */
 test.describe('UI Layout and Styling', () => {
   test.beforeEach(async ({ page }) => {
+    // Set up Tauri API mocks before each test
+    await page.addInitScript(setupTauriMocks);
+    
     await page.goto('/');
     await page.waitForLoadState('networkidle');
   });
@@ -100,6 +107,7 @@ test.describe('UI Layout and Styling', () => {
     expect(buttonCursor).toBe('pointer');
     
     // Test close buttons (if any workspaces exist)
+    // Note: With mocked backend, workspaces will be empty
     const closeButtons = page.locator('.btn-close');
     const count = await closeButtons.count();
     

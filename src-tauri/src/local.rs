@@ -9,7 +9,7 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command as TokioCommand;
 use tokio::sync::RwLock;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 
 /// Manages local kilo serve processes
 pub struct LocalWorkspaceManager {
@@ -48,14 +48,14 @@ impl LocalWorkspaceManager {
         
         // Find kilo executable
         let kilo_executable = find_kilo_executable()
-            .ok_or_else(|| KiloError::ProcessSpawnError(
-                "kilo executable not found. Install kilo globally: npm install -g @kilocode/kilo".to_string()
-            ))?;
+            .ok_or(KiloError::KiloExecutableNotFound)?;
 
         // Spawn kilo serve with random port
+        // Handle script files that need to be executed through a shell
         let mut child = if kilo_executable.to_string_lossy() == "npx" {
+            // npx fallback
             TokioCommand::new("npx")
-                .args(&["@kilocode/kilo", "serve", "--port", "0"])
+                .args(&["@kilocode/cli", "serve", "--port", "0"])
                 .current_dir(&path)
                 .env("KILO_SERVER_PASSWORD", &password)
                 .stdout(Stdio::piped())
@@ -63,14 +63,97 @@ impl LocalWorkspaceManager {
                 .spawn()
                 .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?
         } else {
-            TokioCommand::new(&kilo_executable)
-                .args(&["serve", "--port", "0"])
-                .current_dir(&path)
-                .env("KILO_SERVER_PASSWORD", &password)
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?
+            // Check file extension to determine if we need a shell
+            let extension = kilo_executable
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("");
+
+            match extension {
+                #[cfg(windows)]
+                "cmd" | "bat" => {
+                    // Windows batch files must be run through cmd.exe
+                    TokioCommand::new("cmd.exe")
+                        .args(&[
+                            "/c",
+                            &kilo_executable.to_string_lossy(),
+                            "serve",
+                            "--port",
+                            "0",
+                        ])
+                        .current_dir(&path)
+                        .env("KILO_SERVER_PASSWORD", &password)
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .spawn()
+                        .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?
+                }
+                #[cfg(windows)]
+                "ps1" => {
+                    // PowerShell scripts must be run through powershell
+                    TokioCommand::new("powershell")
+                        .args(&[
+                            "-File",
+                            &kilo_executable.to_string_lossy(),
+                            "serve",
+                            "--port",
+                            "0",
+                        ])
+                        .current_dir(&path)
+                        .env("KILO_SERVER_PASSWORD", &password)
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .spawn()
+                        .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?
+                }
+                #[cfg(windows)]
+                "" => {
+                    // Extensionless shim scripts on Windows (npm shim, no .exe)
+                    // Run through powershell to execute the shim correctly
+                    TokioCommand::new("powershell")
+                        .args(&[
+                            "-File",
+                            &kilo_executable.to_string_lossy(),
+                            "serve",
+                            "--port",
+                            "0",
+                        ])
+                        .current_dir(&path)
+                        .env("KILO_SERVER_PASSWORD", &password)
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .spawn()
+                        .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?
+                }
+                #[cfg(not(windows))]
+                "sh" => {
+                    // Shell scripts on Unix
+                    TokioCommand::new("bash")
+                        .args(&[
+                            &kilo_executable.to_string_lossy(),
+                            "serve",
+                            "--port",
+                            "0",
+                        ])
+                        .current_dir(&path)
+                        .env("KILO_SERVER_PASSWORD", &password)
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .spawn()
+                        .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?
+                }
+                _ => {
+                    // Direct execution for binaries
+                    TokioCommand::new(&kilo_executable)
+                        .args(&["serve", "--port", "0"])
+                        .current_dir(&path)
+                        .env("KILO_SERVER_PASSWORD", &password)
+                        .stdout(Stdio::piped())
+                        .stderr(Stdio::piped())
+                        .spawn()
+                        .map_err(|e| KiloError::ProcessSpawnError(e.to_string()))?
+                }
+            }
         };
 
         // Parse stdout to extract the assigned port
@@ -180,6 +263,7 @@ impl LocalWorkspaceManager {
     }
 
     /// Get workspace configuration
+    #[allow(dead_code)]
     pub async fn get_workspace(&self, workspace_id: &WorkspaceId) -> Result<LocalWorkspaceConfig> {
         let workspaces = self.workspaces.read().await;
         workspaces
@@ -228,18 +312,67 @@ fn find_kilo_executable() -> Option<PathBuf> {
     #[cfg(not(windows))]
     let which_cmd = "which";
 
-    // 1. Check PATH first
+    // 1. Check PATH first, preferring .cmd (Windows) / .exe over extensionless shims
     if let Ok(output) = std::process::Command::new(which_cmd)
         .arg("kilo")
         .output()
     {
         if output.status.success() {
             if let Ok(path_str) = String::from_utf8(output.stdout) {
-                let first_line = path_str.lines().next()?;
-                let path = PathBuf::from(first_line.trim());
-                if path.exists() {
-                    return Some(path);
+                let lines: Vec<&str> = path_str.lines().filter(|l| !l.trim().is_empty()).collect();
+
+                // On Windows, `where kilo` returns multiple entries: the shim,
+                // kilo.cmd, kilo.ps1, etc. Prefer a .cmd/.exe over extensionless.
+                #[cfg(windows)]
+                {
+                    // First pass: prefer .exe explicitly, then .cmd
+                    for desired in ["exe", "cmd"] {
+                        for line in &lines {
+                            let p = PathBuf::from(line.trim());
+                            if p.exists()
+                                && p.extension().and_then(|s| s.to_str()) == Some(desired)
+                            {
+                                info!("Found kilo executable at: {:?}", p);
+                                return Some(p);
+                            }
+                        }
+                    }
+                    // Fall back to the bundled node binary path if present
+                    for line in &lines {
+                        let p = PathBuf::from(line.trim());
+                        if !p.exists() {
+                            continue;
+                        }
+                        let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+                        // Skip .ps1 and extensionless shims; they cannot be spawned directly
+                        if ext == "ps1" || ext.is_empty() {
+                            continue;
+                        }
+                        info!("Found kilo executable at: {:?}", p);
+                        return Some(p);
+                    }
                 }
+
+                #[cfg(not(windows))]
+                {
+                    let first_line = lines.first()?;
+                    let path = PathBuf::from(first_line.trim());
+                    if path.exists() {
+                        return Some(path);
+                    }
+                }
+            }
+        }
+    }
+
+    // 1b. On Windows, even if `where kilo` failed, check the npm global dir for a .cmd
+    #[cfg(windows)]
+    {
+        if let Some(home) = dirs::home_dir() {
+            let cmd_shim = home.join("AppData\\Roaming\\npm\\kilo.cmd");
+            if cmd_shim.exists() {
+                info!("Found kilo executable at: {:?}", cmd_shim);
+                return Some(cmd_shim);
             }
         }
     }

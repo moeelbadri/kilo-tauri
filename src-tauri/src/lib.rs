@@ -26,7 +26,7 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(app_state)
-        .setup(|app| {
+        .setup(|_app| {
             tracing::info!("Kilo Tauri application starting...");
             Ok(())
         })
