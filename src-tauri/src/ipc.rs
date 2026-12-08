@@ -3,12 +3,11 @@ use crate::local::LocalWorkspaceManager;
 use crate::providers::ProviderManager;
 use crate::remote::RemoteConnectionManager;
 use crate::types::{
-    LocalWorkspaceConfig, ProviderConfig, RemoteServerConfig, SshAuthMethod, WorkspaceId,
-    WorkspaceInfo, WorkspaceStatus,
+    ProviderConfig, RemoteServerConfig, WorkspaceId, WorkspaceInfo, WorkspaceStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::State;
 use tracing::info;
 
 /// Application state shared across all Tauri commands
@@ -25,6 +24,16 @@ impl AppState {
             remote_manager: Arc::new(RemoteConnectionManager::new()),
             provider_manager: Arc::new(ProviderManager::new()),
         }
+    }
+}
+
+/// Helper function to format WorkspaceStatus for the frontend
+fn format_workspace_status(status: &WorkspaceStatus) -> String {
+    match status {
+        WorkspaceStatus::Starting => "starting".to_string(),
+        WorkspaceStatus::Ready => "ready".to_string(),
+        WorkspaceStatus::Error { message } => format!("error: {}", message),
+        WorkspaceStatus::Closed => "closed".to_string(),
     }
 }
 
@@ -141,6 +150,23 @@ pub async fn open_remote_workspace(
         workspace_id: workspace_id.0,
         port: info.port,
     })
+}
+
+#[tauri::command]
+pub async fn close_remote_workspace(
+    server_id: String,
+    workspace_id: String,
+    state: State<'_, AppState>,
+) -> Result<()> {
+    info!(
+        "IPC: close_remote_workspace - {} on {}",
+        workspace_id, server_id
+    );
+
+    let id = WorkspaceId::from_string(workspace_id);
+    state.remote_manager.close_workspace(&server_id, &id).await?;
+
+    Ok(())
 }
 
 // ============================================================================

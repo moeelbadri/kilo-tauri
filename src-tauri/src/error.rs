@@ -1,4 +1,4 @@
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -44,6 +44,12 @@ pub enum KiloError {
 
     #[error("Workspace already exists: {0}")]
     WorkspaceAlreadyExists(String),
+
+    #[error("Remote server not found: {0}")]
+    RemoteServerNotFound(String),
+
+    #[error("Feature not yet implemented: {0}")]
+    NotImplemented(String),
 }
 
 // Implement Serialize for Tauri IPC
@@ -63,3 +69,30 @@ impl From<KiloError> for String {
 }
 
 pub type Result<T> = std::result::Result<T, KiloError>;
+
+/// JSON-RPC 2.0 error object
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JsonRpcErrorObject {
+    pub code: i32,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<serde_json::Value>,
+}
+
+impl JsonRpcErrorObject {
+    pub fn new(code: i32, message: String) -> Self {
+        Self {
+            code,
+            message,
+            data: None,
+        }
+    }
+
+    pub fn with_data(code: i32, message: String, data: serde_json::Value) -> Self {
+        Self {
+            code,
+            message,
+            data: Some(data),
+        }
+    }
+}

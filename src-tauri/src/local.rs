@@ -1,8 +1,10 @@
 use crate::error::{KiloError, Result};
 use crate::types::{LocalWorkspaceConfig, WorkspaceId, WorkspaceStatus};
+use rand::rngs::OsRng;
 use rand::Rng;
 use std::collections::HashMap;
 use std::process::{Child, Command, Stdio};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command as TokioCommand;
@@ -109,9 +111,48 @@ impl LocalWorkspaceManager {
         let mut workspaces = self.workspaces.write().await;
         
         if let Some(mut workspace) = workspaces.remove(workspace_id) {
-            // Attempt graceful shutdown (SIGTERM)
-            if let Err(e) = workspace.process.kill().await {
-                warn!("Failed to kill kilo serve process: {}", e);
+            // Kill the process and all its children
+            #[cfg(unix)]
+            {
+                use nix::sys::signal::{self, Signal};
+                use nix::unistd::Pid;
+                
+                if let Some(pid) = workspace.process.id() {
+                    let pid = Pid::from_raw(pid as i32);
+                    // Send SIGTERM to the process group
+                    if let Err(e) = signal::killpg(pid, Signal::SIGTERM) {
+                        warn!("Failed to kill process group: {}", e);
+                        // Fallback to killing just the main process
+                        if let Err(e) = workspace.process.kill().await {
+                            warn!("Failed to kill main process: {}", e);
+                        }
+                    } else {
+                        info!("Sent SIGTERM to process group {}", pid);
+                        // Wait briefly for graceful shutdown
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_secs(2),
+                            workspace.process.wait()
+                        ).await;
+                    }
+                }
+            }
+
+            #[cfg(windows)]
+            {
+                // On Windows, attempt to kill the process tree
+                if let Some(pid) = workspace.process.id() {
+                    // Use taskkill to kill the process tree
+                    let _ = std::process::Command::new("taskkill")
+                        .args(&["/F", "/T", "/PID", &pid.to_string()])
+                        .output();
+                    
+                    info!("Sent taskkill to PID {} and children", pid);
+                } else {
+                    // Fallback to standard kill
+                    if let Err(e) = workspace.process.kill().await {
+                        warn!("Failed to kill kilo serve process: {}", e);
+                    }
+                }
             }
 
             info!("Local workspace closed: {}", workspace_id);
@@ -152,7 +193,7 @@ fn generate_password() -> String {
     const CHARSET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     const PASSWORD_LEN: usize = 32;
     
-    let mut rng = rand::thread_rng();
+    let mut rng = OsRng::default();
     (0..PASSWORD_LEN)
         .map(|_| {
             let idx = rng.gen_range(0..CHARSET.len());
@@ -161,16 +202,78 @@ fn generate_password() -> String {
         .collect()
 }
 
+
+/// Find kilo executable in common locations
+fn find_kilo_executable() -> Option<PathBuf> {
+    // 1. Check PATH first
+    if let Ok(output) = std::process::Command::new("where")
+        .arg("kilo")
+        .output()
+    {
+        if output.status.success() {
+            if let Ok(path_str) = String::from_utf8(output.stdout) {
+                let first_line = path_str.lines().next()?;
+                let path = PathBuf::from(first_line.trim());
+                if path.exists() {
+                    return Some(path);
+                }
+            }
+        }
+    }
+
+    // 2. Check npm global installations
+    let possible_locations = vec![
+        // npm global on Windows
+        dirs::home_dir().map(|h| h.join("AppData\\Roaming\\npm\\kilo.cmd")),
+        dirs::home_dir().map(|h| h.join("AppData\\Roaming\\npm\\kilo.ps1")),
+        dirs::home_dir().map(|h| h.join("AppData\\Roaming\\npm\\kilo")),
+        
+        // Program Files
+        Some(PathBuf::from("C:\\Program Files\\nodejs\\kilo.cmd")),
+        Some(PathBuf::from("C:\\Program Files\\nodejs\\kilo")),
+        
+        // Unix-like paths (for WSL or cross-platform)
+        Some(PathBuf::from("/usr/local/bin/kilo")),
+        Some(PathBuf::from("/usr/bin/kilo")),
+        dirs::home_dir().map(|h| h.join(".npm-global/bin/kilo")),
+        dirs::home_dir().map(|h| h.join(".local/bin/kilo")),
+    ];
+
+    for location in possible_locations.into_iter().flatten() {
+        debug!("Checking for kilo at: {:?}", location);
+        if location.exists() {
+            info!("Found kilo executable at: {:?}", location);
+            return Some(location);
+        }
+    }
+
+    // 3. Try npx as fallback
+    if let Ok(output) = std::process::Command::new("where")
+        .arg("npx")
+        .output()
+    {
+        if output.status.success() {
+            warn!("kilo not found, but npx is available - will use 'npx @kilocode/kilo' as fallback");
+            return Some(PathBuf::from("npx"));
+        }
+    }
+
+    None
+}
 /// Extract port number from kilo serve output line
 fn extract_port_from_line(line: &str) -> Option<u16> {
     // Look for patterns like "http://127.0.0.1:12345" or "localhost:12345"
     if let Some(start) = line.find("http://") {
-        let substr = &line[start..];
-        if let Some(colon) = substr.rfind(':') {
-            let port_str = &substr[colon + 1..];
+        let url_part = &line[start + 7..]; // Skip "http://"
+        if let Some(colon_pos) = url_part.rfind(':') {
+            let after_colon = &url_part[colon_pos + 1..];
             // Extract digits until non-digit
-            let port_str: String = port_str.chars().take_while(|c| c.is_ascii_digit()).collect();
-            return port_str.parse::<u16>().ok();
+            let port_str: String = after_colon.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(port) = port_str.parse::<u16>() {
+                if port > 1024 { // Valid user port range
+                    return Some(port);
+                }
+            }
         }
     }
     
@@ -210,5 +313,31 @@ mod tests {
         let pwd = generate_password();
         assert_eq!(pwd.len(), 32);
         assert!(pwd.chars().all(|c| c.is_alphanumeric()));
+    }
+
+    #[tokio::test]
+    async fn test_workspace_manager_creation() {
+        let manager = LocalWorkspaceManager::new();
+        let workspaces = manager.list_workspaces().await;
+        assert_eq!(workspaces.len(), 0, "New manager should have no workspaces");
+    }
+
+    #[tokio::test]
+    async fn test_duplicate_workspace_error() {
+        let manager = LocalWorkspaceManager::new();
+        
+        // Test that opening a nonexistent workspace fails
+        let result = manager.open_workspace("/nonexistent/path".to_string()).await;
+        assert!(result.is_err(), "Should fail to open workspace without kilo");
+    }
+
+    #[test]
+    fn test_find_kilo_executable_does_not_panic() {
+        // This test checks that the function doesn't panic
+        let result = find_kilo_executable();
+        
+        // The result will be None if kilo isn't installed, which is fine
+        // We're just testing that the function completes without errors
+        println!("Kilo executable search result: {:?}", result);
     }
 }

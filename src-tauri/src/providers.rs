@@ -5,10 +5,20 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use tracing::{debug, error, info};
+use zeroize::Zeroize;
 
 /// Manages AI provider configurations
 pub struct ProviderManager {
     providers: Arc<RwLock<Vec<ProviderConfig>>>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct LocalKiloAuthEntry {
+    name: String,
+    #[serde(rename = "apiKey")]
+    api_key: String,
+    #[serde(rename = "baseUrl")]
+    base_url: Option<String>,
 }
 
 impl ProviderManager {
@@ -23,8 +33,10 @@ impl ProviderManager {
         info!("Saving provider configuration: {}", config.name);
 
         // Store API key in OS keyring if present
-        if let Some(api_key) = &config.api_key {
-            self.store_api_key(&config.id, api_key)?;
+        if let Some(mut api_key) = config.api_key.clone() {
+            self.store_api_key(&config.id, &api_key)?;
+            // Zeroize the API key string from memory after use
+            api_key.zeroize();
         }
 
         // Store non-sensitive config
@@ -120,18 +132,45 @@ impl ProviderManager {
         // Determine OS-specific path
         let auth_path = get_local_kilo_auth_path()?;
 
+        // Check if file exists, return empty list if not
+        if !auth_path.exists() {
+            info!("No auth.json found at {:?}, returning empty list", auth_path);
+            return Ok(Vec::new());
+        }
+
         // Read and parse auth.json
         let content = tokio::fs::read_to_string(&auth_path)
             .await
-            .map_err(|e| KiloError::IoError(e))?;
+            .map_err(|e| {
+                error!("Failed to read auth.json: {}", e);
+                KiloError::IoError(e)
+            })?;
 
-        let auth_data: serde_json::Value = serde_json::from_str(&content)?;
+        // Parse as array of provider entries
+        let auth_entries: Vec<LocalKiloAuthEntry> = serde_json::from_str(&content)
+            .map_err(|e| {
+                error!("Failed to parse auth.json: {}", e);
+                KiloError::SerializationError(e)
+            })?;
 
-        // Parse providers from auth.json structure
+        // Convert to ProviderConfig entries
         let mut imported = Vec::new();
+        for mut entry in auth_entries {
+            let provider_id = entry.name.to_lowercase().replace(" ", "_");
+            
+            let provider_config = ProviderConfig {
+                id: provider_id,
+                name: entry.name.clone(),
+                api_key: Some(entry.api_key.clone()),
+                base_url: entry.base_url.clone(),
+                enabled: true,
+            };
 
-        // TODO: Parse actual auth.json structure from kilo CLI
-        // For now, this is a placeholder
+            // Zeroize the api_key from the parsed entry
+            entry.api_key.zeroize();
+            
+            imported.push(provider_config);
+        }
         
         info!("Imported {} providers from local kilo", imported.len());
         Ok(imported)
@@ -151,15 +190,117 @@ fn get_local_kilo_auth_path() -> Result<std::path::PathBuf> {
             .join("Application Support")
             .join("kilo")
     } else {
-        // Linux
-        std::env::var("XDG_DATA_HOME")
+        // Linux - try XDG_CONFIG_HOME first (more common for config files)
+        std::env::var("XDG_CONFIG_HOME")
             .map(|p| std::path::PathBuf::from(p).join("kilo"))
             .or_else(|_| {
                 dirs::home_dir()
-                    .map(|p| p.join(".local").join("share").join("kilo"))
+                    .map(|p| p.join(".config").join("kilo"))
                     .ok_or_else(|| KiloError::ConfigError("Home directory not found".to_string()))
             })?
     };
 
     Ok(data_dir.join("auth.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_provider_manager_creation() {
+        let manager = ProviderManager::new();
+        let providers = manager.list_providers().await;
+        assert_eq!(providers.len(), 0, "New manager should have no providers");
+    }
+
+    #[tokio::test]
+    async fn test_save_and_retrieve_provider() {
+        let manager = ProviderManager::new();
+        
+        let config = ProviderConfig {
+            id: "test-provider".to_string(),
+            name: "Test Provider".to_string(),
+            api_key: Some("test-key-123".to_string()),
+            base_url: Some("https://api.test.com".to_string()),
+            enabled: true,
+        };
+        
+        // Save provider
+        let save_result = manager.save_provider(config.clone()).await;
+        assert!(save_result.is_ok(), "Should save provider successfully");
+        
+        // List providers
+        let providers = manager.list_providers().await;
+        assert_eq!(providers.len(), 1, "Should have one provider");
+        assert_eq!(providers[0].id, "test-provider");
+        assert_eq!(providers[0].name, "Test Provider");
+        
+        // API key should not be stored in memory
+        assert!(providers[0].api_key.is_none(), "API key should not be in memory");
+    }
+
+    #[tokio::test]
+    async fn test_delete_provider() {
+        let manager = ProviderManager::new();
+        
+        let config = ProviderConfig {
+            id: "test-delete".to_string(),
+            name: "Delete Test".to_string(),
+            api_key: Some("key".to_string()),
+            base_url: None,
+            enabled: true,
+        };
+        
+        // Save then delete
+        manager.save_provider(config).await.unwrap();
+        assert_eq!(manager.list_providers().await.len(), 1);
+        
+        manager.delete_provider("test-delete").await.unwrap();
+        assert_eq!(manager.list_providers().await.len(), 0, "Provider should be deleted");
+    }
+
+    #[tokio::test]
+    async fn test_update_existing_provider() {
+        let manager = ProviderManager::new();
+        
+        let config1 = ProviderConfig {
+            id: "update-test".to_string(),
+            name: "Original Name".to_string(),
+            api_key: Some("key1".to_string()),
+            base_url: None,
+            enabled: true,
+        };
+        
+        let config2 = ProviderConfig {
+            id: "update-test".to_string(),
+            name: "Updated Name".to_string(),
+            api_key: Some("key2".to_string()),
+            base_url: Some("https://new.url".to_string()),
+            enabled: true,
+        };
+        
+        // Save original
+        manager.save_provider(config1).await.unwrap();
+        assert_eq!(manager.list_providers().await.len(), 1);
+        
+        // Update
+        manager.save_provider(config2).await.unwrap();
+        let providers = manager.list_providers().await;
+        
+        assert_eq!(providers.len(), 1, "Should still have only one provider");
+        assert_eq!(providers[0].name, "Updated Name", "Name should be updated");
+        assert_eq!(providers[0].base_url, Some("https://new.url".to_string()));
+    }
+
+    #[test]
+    fn test_get_local_kilo_auth_path() {
+        // Test that the function doesn't panic and returns a path
+        let result = get_local_kilo_auth_path();
+        assert!(result.is_ok(), "Should return a valid path");
+        
+        let path = result.unwrap();
+        assert!(path.to_string_lossy().contains("kilo"), "Path should contain 'kilo'");
+        assert!(path.to_string_lossy().ends_with("auth.json"), "Path should end with auth.json");
+    }
 }

@@ -64,6 +64,36 @@ bun run tauri:build
 # - Linux: src-tauri/target/release/
 ```
 
+### Testing
+
+This project has comprehensive E2E and unit tests. **No code should be released without all tests passing.**
+
+```bash
+# Run all tests (Rust + E2E)
+npm test
+
+# Run only Rust unit tests
+npm run test:rust
+
+# Run only E2E tests
+npm run test:e2e
+
+# Run E2E tests with UI
+npm run test:e2e:ui
+```
+
+For detailed testing information, see [TESTING.md](./TESTING.md).
+
+### Pre-Release Validation
+
+Before creating any release, run the pre-release validation script:
+
+```powershell
+.\pre-release.ps1
+```
+
+This ensures all tests pass and the application is ready for release.
+
 ## Architecture
 
 ```
@@ -89,10 +119,18 @@ kilo-tauri/
 
 ## Creating a Release
 
-1. Update version in `src-tauri/Cargo.toml` and `package.json`
-2. Commit changes: `git commit -am "Release v1.0.0"`
-3. Create and push a tag: `git tag v1.0.0 && git push origin v1.0.0`
-4. GitHub Actions will automatically build and create a release
+⚠️ **IMPORTANT**: All tests must pass before creating a release.
+
+1. Run pre-release validation: `.\pre-release.ps1`
+2. Ensure all tests pass ✅
+3. Update version in `src-tauri/Cargo.toml` and `package.json`
+4. Commit changes: `git commit -am "Release v1.0.0"`
+5. Create and push a tag: `git tag v1.0.0 && git push origin v1.0.0`
+6. GitHub Actions will automatically:
+   - Run all tests again
+   - Build for all platforms
+   - Create a release with artifacts
+   - **Release only proceeds if tests pass**
 
 ## License
 

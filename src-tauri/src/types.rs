@@ -54,7 +54,7 @@ pub enum WorkspaceStatus {
 }
 
 /// Local workspace configuration
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocalWorkspaceConfig {
     pub path: String,
     pub port: u16,
